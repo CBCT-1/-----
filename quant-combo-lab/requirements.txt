@@ -1,0 +1,6 @@
+# Needed by scripts/run_quant_combo_lab.py
+pandas>=1.5
+
+# Typically needed by the project-side backtest scripts (see references/project-contract.md)
+pyarrow>=12      # read data/a_share/history/*.parquet
+baostock         # A-share data refresh/backfill (run_full_a_cache.py, run_parallel_backfill.py)

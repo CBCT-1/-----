@@ -26,25 +26,39 @@ Keep the backtest execution frequency identical to the intended trading frequenc
 
 ## Bundled Script
 
-Use `scripts/run_quant_combo_lab.py` when the project already has local strategy lab scripts. It detects common files such as:
+Use `scripts/run_quant_combo_lab.py` when the project already has local strategy lab scripts. This skill does **not** ship those backtest scripts; they live in the user's own project. It detects:
 
 - `run_strategy_lab_2025.py`
 - `run_massive_full_market_search.py`
-- `run_active_models_2y_backtest.py`
+- `run_active_models_2y_backtest.py` (only with `--include-active`)
+
+Each must follow the CLI and CSV output contract in `references/project-contract.md`. The runner prints which scripts it found before running, and stops with a clear error if none of the requested ones exist.
+
+Setup (once): `pip install -r <skill-dir>/requirements.txt`.
+
+Paths are never hardcoded. Pass `--project`, or set `QUANT_LAB_PROJECT` so `--project` can be omitted. Replace `<skill-dir>` with where this skill is installed (for example `~/.codex/skills/quant-combo-lab`) and `<project-dir>` with the strategy project folder.
 
 Example:
 
-```powershell
-python C:\Users\lhc\.codex\skills\quant-combo-lab\scripts\run_quant_combo_lab.py --project "E:\Documents\New project" --end 2026-05-21 --max-specs 6000
+```bash
+python <skill-dir>/scripts/run_quant_combo_lab.py --project "<project-dir>" --end 2026-05-21 --max-specs 6000
 ```
 
 Fast smoke test:
 
-```powershell
-python C:\Users\lhc\.codex\skills\quant-combo-lab\scripts\run_quant_combo_lab.py --project "E:\Documents\New project" --end 2026-05-21 --max-specs 200
+```bash
+python <skill-dir>/scripts/run_quant_combo_lab.py --project "<project-dir>" --end 2026-05-21 --max-specs 200
 ```
 
-The script writes combined outputs under `results/quant_combo_lab/`.
+Using the environment variable instead (PowerShell: `$env:QUANT_LAB_PROJECT = "<project-dir>"`; bash: `export QUANT_LAB_PROJECT="<project-dir>"`):
+
+```bash
+python <skill-dir>/scripts/run_quant_combo_lab.py --end 2026-05-21 --max-specs 200
+```
+
+Only merge CSVs that already exist, without running anything: add `--skip-run`.
+
+The script writes combined outputs under `<project-dir>/results/quant_combo_lab/` unless `--out-dir` is given.
 
 ## A-Share Local Project Notes
 

@@ -1,12 +1,21 @@
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from datetime import date
 from pathlib import Path
 
 import pandas as pd
+
+# Project-side scripts this skill drives. They live in the user's project, not in this repo.
+# See references/project-contract.md for the CLI and output contract each must follow.
+PROJECT_SCRIPTS = {
+    "lab": "run_strategy_lab_2025.py",
+    "massive": "run_massive_full_market_search.py",
+    "active": "run_active_models_2y_backtest.py",
+}
 
 
 def run(command: list[str], cwd: Path, timeout: int | None = None) -> None:
@@ -115,7 +124,16 @@ def write_report(summary: pd.DataFrame, out_dir: Path, project: Path, start: str
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run broad local quant combination tests and merge summaries.")
-    parser.add_argument("--project", default=".", help="project directory containing strategy scripts")
+    parser.add_argument(
+        "--project",
+        default=os.environ.get("QUANT_LAB_PROJECT", "."),
+        help="project directory containing strategy scripts (default: $QUANT_LAB_PROJECT or current directory)",
+    )
+    parser.add_argument(
+        "--out-dir",
+        default=None,
+        help="where to write the combined report (default: <project>/results/quant_combo_lab)",
+    )
     parser.add_argument("--start", default="2025-01-01")
     parser.add_argument("--end", default=date.today().isoformat())
     parser.add_argument("--max-specs", type=int, default=6000)
@@ -126,16 +144,28 @@ def main() -> None:
     parser.add_argument("--include-active", action="store_true", help="also merge active model two-year summary if present")
     args = parser.parse_args()
 
-    project = Path(args.project).resolve()
-    if not project.exists():
-        raise FileNotFoundError(project)
+    project = Path(args.project).expanduser().resolve()
+    if not project.is_dir():
+        raise FileNotFoundError(f"project directory not found: {project} (set --project or QUANT_LAB_PROJECT)")
+
+    wanted = {"lab": not args.skip_lab, "massive": not args.skip_massive, "active": args.include_active}
+    print(f"project: {project}", flush=True)
+    for key, name in PROJECT_SCRIPTS.items():
+        status = "found" if (project / name).exists() else "MISSING"
+        note = "" if wanted[key] else " (not requested)"
+        print(f"  {name}: {status}{note}", flush=True)
+    if not args.skip_run and not any(wanted[k] and (project / n).exists() for k, n in PROJECT_SCRIPTS.items()):
+        raise FileNotFoundError(
+            "none of the requested project scripts exist in "
+            f"{project}. See references/project-contract.md, or use --skip-run to only merge existing CSVs."
+        )
 
     py = sys.executable
     if not args.skip_run:
-        lab_script = project / "run_strategy_lab_2025.py"
+        lab_script = project / PROJECT_SCRIPTS["lab"]
         if lab_script.exists() and not args.skip_lab:
             run([py, str(lab_script), "--start", args.start, "--end", args.end, "--max-specs", str(args.max_specs)], project)
-        massive_script = project / "run_massive_full_market_search.py"
+        massive_script = project / PROJECT_SCRIPTS["massive"]
         if massive_script.exists() and not args.skip_massive:
             run(
                 [
@@ -152,7 +182,7 @@ def main() -> None:
                 ],
                 project,
             )
-        active_script = project / "run_active_models_2y_backtest.py"
+        active_script = project / PROJECT_SCRIPTS["active"]
         if active_script.exists() and args.include_active:
             run([py, str(active_script), "--end", args.end], project)
 
@@ -175,8 +205,13 @@ def main() -> None:
         )
     summary = normalize_summary(frames)
     if summary.empty:
-        raise RuntimeError("No summary CSV files found. Run the project strategy scripts first.")
-    report = write_report(summary, project / "results" / "quant_combo_lab", project, args.start, args.end)
+        raise RuntimeError(
+            "No summary CSV files found under "
+            f"{project / 'results'}. Run the project strategy scripts first; "
+            "expected paths are listed in references/project-contract.md."
+        )
+    out_dir = Path(args.out_dir).expanduser().resolve() if args.out_dir else project / "results" / "quant_combo_lab"
+    report = write_report(summary, out_dir, project, args.start, args.end)
     print(report.read_text(encoding="utf-8"), flush=True)
 
 
